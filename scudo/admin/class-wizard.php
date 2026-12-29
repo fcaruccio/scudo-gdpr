@@ -124,9 +124,15 @@ class Scudo_Wizard {
         if ( is_plugin_active( 'contact-form-7/wp-contact-form-7.php' ) || is_plugin_active( 'wpforms-lite/wpforms.php' ) || is_plugin_active( 'wpforms/wpforms.php' ) || is_plugin_active( 'gravityforms/gravityforms.php' ) ) {
             $detected['purposes']['contact_forms'] = true;
         }
-        if ( is_plugin_active( 'mailchimp-for-wp/mailchimp-for-wp.php' ) || is_plugin_active( 'mailpoet/mailpoet.php' ) ) {
-            $detected['purposes']['newsletter'] = true;
+        if ( is_plugin_active( 'mailpoet/mailpoet.php' ) ) {
+            $detected['purposes']['newsletter']     = true;
+            $detected['purposes']['email_tracking'] = true;
+        }
+        if ( is_plugin_active( 'mailchimp-for-wp/mailchimp-for-wp.php' ) ) {
             $detected['services']['mailchimp'] = true;
+        }
+        if ( is_plugin_active( 'mailin/sendinblue.php' ) ) {
+            $detected['services']['brevo'] = true;
         }
         if ( get_option( 'users_can_register' ) ) {
             $detected['purposes']['user_accounts'] = true;
@@ -152,12 +158,13 @@ class Scudo_Wizard {
 
             $service_patterns = [
                 'google_analytics' => '/google-analytics\.com|gtag\/js|googletagmanager\.com/i',
-                'google_ads'       => '/googleadservices\.com|googlesyndication\.com/i',
+                'google_ads'       => '/googleadservices\.com|googlesyndication\.com|gtag\/js\?id=AW-/i',
                 'google_maps'      => '/maps\.google|google\.com\/maps/i',
                 'google_fonts'     => '/fonts\.googleapis\.com/i',
                 'youtube'          => '/youtube\.com|youtube-nocookie\.com/i',
                 'facebook_pixel'   => '/facebook\.net|fbevents\.js|connect\.facebook/i',
                 'hotjar'           => '/hotjar\.com/i',
+                'brevo'            => '/sibautomation\.com|sibforms\.com|cdn\.brevo\.com|conversations-widget\.(brevo|sendinblue)\.com/i',
                 'cloudflare'       => '/cdnjs\.cloudflare\.com|cdn-cgi/i',
             ];
 
@@ -172,6 +179,13 @@ class Scudo_Wizard {
                     }
                 }
             }
+        }
+
+        // Mailchimp e Brevo tracciano le aperture finché non si disattiva: meglio
+        // proporre la voce spuntata che ometterla dall'informativa.
+        if ( ! empty( $detected['services']['mailchimp'] ) || ! empty( $detected['services']['brevo'] ) ) {
+            $detected['purposes']['newsletter']     = true;
+            $detected['purposes']['email_tracking'] = true;
         }
 
         // site_functionality è sempre attivo
@@ -189,6 +203,23 @@ class Scudo_Wizard {
         }
 
         wp_send_json_success( $detected );
+    }
+
+    /**
+     * Riusa la pagina già pubblicata, se c'è: rifare il wizard non deve creare doppioni
+     * né toccare i testi modificati a mano. Restituisce 0 se la creazione fallisce.
+     */
+    private static function ensure_page( $existing_id, string $title, string $content ): int {
+        $existing_id = absint( $existing_id );
+        if ( $existing_id && get_post_status( $existing_id ) === 'publish' ) {
+            return $existing_id;
+        }
+        return (int) wp_insert_post( [
+            'post_title'   => $title,
+            'post_content' => $content,
+            'post_status'  => 'publish',
+            'post_type'    => 'page',
+        ] );
     }
 
     /* ── AJAX: finalizzazione — crea pagine e attiva tutto ────────── */
@@ -209,44 +240,30 @@ class Scudo_Wizard {
         }
         $privacy_data['purposes']['site_functionality'] = true;
 
-        // 1. Crea pagina Cookie Policy
-        $cookie_page_id = wp_insert_post( [
-            'post_title'   => __( 'Cookie Policy', 'scudo-cookie-privacy' ),
-            'post_content' => '[scudo_cookie_table]',
-            'post_status'  => 'publish',
-            'post_type'    => 'page',
-        ] );
-        if ( ! is_wp_error( $cookie_page_id ) ) {
-            $options['policy_page'] = $cookie_page_id;
-            $created[] = [ 'title' => __( 'Cookie Policy', 'scudo-cookie-privacy' ), 'url' => get_permalink( $cookie_page_id ) ];
+        // 1. Pagina Cookie Policy
+        $page_id = self::ensure_page( $options['policy_page'], __( 'Cookie Policy', 'scudo-cookie-privacy' ), '[scudo_cookie_table]' );
+        if ( $page_id ) {
+            $options['policy_page'] = $page_id;
+            $created[] = [ 'title' => get_the_title( $page_id ), 'url' => get_permalink( $page_id ) ];
         }
 
-        // 2. Crea pagina Privacy Policy
-        $privacy_content = '';
-        if ( class_exists( 'Scudo_Privacy_Policy' ) ) {
-            // Genera il contenuto dalla classe
-            $privacy_page_id = wp_insert_post( [
-                'post_title'   => __( 'Privacy Policy', 'scudo-cookie-privacy' ),
-                'post_content' => '[scudo_privacy_policy]',
-                'post_status'  => 'publish',
-                'post_type'    => 'page',
-            ] );
-            if ( ! is_wp_error( $privacy_page_id ) ) {
-                $privacy_data['generated_page_id'] = $privacy_page_id;
-                update_option( 'wp_page_for_privacy_policy', $privacy_page_id );
-                $created[] = [ 'title' => __( 'Privacy Policy', 'scudo-cookie-privacy' ), 'url' => get_permalink( $privacy_page_id ) ];
-            }
+        // 2. Pagina Privacy Policy
+        $page_id = self::ensure_page( $privacy_data['generated_page_id'], __( 'Privacy Policy', 'scudo-cookie-privacy' ), '[scudo_privacy_policy]' );
+        if ( $page_id ) {
+            $privacy_data['generated_page_id'] = $page_id;
+            update_option( 'wp_page_for_privacy_policy', $page_id );
+            $created[] = [ 'title' => get_the_title( $page_id ), 'url' => get_permalink( $page_id ) ];
         }
 
-        // 3. Crea pagina Esercizio Diritti
-        $rights_page_id = wp_insert_post( [
-            'post_title'   => __( 'Esercita i tuoi diritti', 'scudo-cookie-privacy' ),
-            'post_content' => '<p>' . __( 'Ai sensi degli Artt. 15-22 del GDPR, puoi esercitare i tuoi diritti compilando il modulo seguente. Risponderemo entro 30 giorni.', 'scudo-cookie-privacy' ) . '</p>' . "\n\n" . '[scudo_rights_form]',
-            'post_status'  => 'publish',
-            'post_type'    => 'page',
-        ] );
-        if ( ! is_wp_error( $rights_page_id ) ) {
-            $created[] = [ 'title' => __( 'Esercita i tuoi diritti', 'scudo-cookie-privacy' ), 'url' => get_permalink( $rights_page_id ) ];
+        // 3. Pagina Esercizio Diritti
+        $page_id = self::ensure_page(
+            $privacy_data['rights_page_id'] ?? 0,
+            __( 'Esercita i tuoi diritti', 'scudo-cookie-privacy' ),
+            '<p>' . __( 'Ai sensi degli Artt. 15-22 del GDPR, puoi esercitare i tuoi diritti compilando il modulo seguente. Risponderemo entro 30 giorni.', 'scudo-cookie-privacy' ) . '</p>' . "\n\n" . '[scudo_rights_form]'
+        );
+        if ( $page_id ) {
+            $privacy_data['rights_page_id'] = $page_id;
+            $created[] = [ 'title' => get_the_title( $page_id ), 'url' => get_permalink( $page_id ) ];
         }
 
         // 4. Attiva le impostazioni essenziali
@@ -418,7 +435,8 @@ class Scudo_Wizard {
                         'contact_forms'      => [ __( 'Moduli di contatto', 'scudo-cookie-privacy' ), __( 'Raccoglie nome, email e messaggi dai visitatori', 'scudo-cookie-privacy' ), false ],
                         'analytics'          => [ __( 'Statistiche e analisi', 'scudo-cookie-privacy' ), __( 'Google Analytics, Hotjar, Clarity o simili', 'scudo-cookie-privacy' ), false ],
                         'marketing'          => [ __( 'Marketing e pubblicità', 'scudo-cookie-privacy' ), __( 'Google Ads, Facebook Pixel, remarketing', 'scudo-cookie-privacy' ), false ],
-                        'newsletter'         => [ __( 'Newsletter', 'scudo-cookie-privacy' ), __( 'Mailchimp, MailPoet o altro servizio di email marketing', 'scudo-cookie-privacy' ), false ],
+                        'newsletter'         => [ __( 'Newsletter', 'scudo-cookie-privacy' ), __( 'Brevo, Mailchimp, MailPoet o altro servizio di email marketing', 'scudo-cookie-privacy' ), false ],
+                        'email_tracking'     => [ __( 'Tracciamento aperture email', 'scudo-cookie-privacy' ), __( 'Tracking pixel nelle newsletter: attivo di norma in Brevo e Mailchimp', 'scudo-cookie-privacy' ), false ],
                         'ecommerce'          => [ __( 'E-commerce', 'scudo-cookie-privacy' ), __( 'Vendita online con WooCommerce o simili', 'scudo-cookie-privacy' ), false ],
                         'user_accounts'      => [ __( 'Account utente', 'scudo-cookie-privacy' ), __( 'Registrazione e login degli utenti', 'scudo-cookie-privacy' ), false ],
                         'comments'           => [ __( 'Commenti', 'scudo-cookie-privacy' ), __( 'I visitatori possono commentare gli articoli', 'scudo-cookie-privacy' ), false ],
@@ -435,6 +453,7 @@ class Scudo_Wizard {
                     </label>
                     <?php endforeach; ?>
                     </div>
+                    <p class="desc" style="margin-top:16px;"><?php echo esc_html( Scudo_Privacy_Policy::email_tracking_notice() ); ?></p>
                 </div>
                 <span class="scudo-wiz-saved"><?php esc_html_e( 'Salvato', 'scudo-cookie-privacy' ); ?></span>
             </div>
@@ -454,6 +473,7 @@ class Scudo_Wizard {
                         'youtube'          => [ 'YouTube', __( 'Video incorporati nelle pagine', 'scudo-cookie-privacy' ) ],
                         'facebook_pixel'   => [ 'Facebook / Meta Pixel', __( 'Tracciamento per pubblicità Facebook e Instagram', 'scudo-cookie-privacy' ) ],
                         'mailchimp'        => [ 'Mailchimp', __( 'Servizio di email marketing e newsletter', 'scudo-cookie-privacy' ) ],
+                        'brevo'            => [ 'Brevo', __( 'Email, newsletter, tracciamento visite e chat (ex Sendinblue)', 'scudo-cookie-privacy' ) ],
                         'stripe'           => [ 'Stripe', __( 'Elaborazione pagamenti online', 'scudo-cookie-privacy' ) ],
                         'paypal'           => [ 'PayPal', __( 'Elaborazione pagamenti online', 'scudo-cookie-privacy' ) ],
                         'cloudflare'       => [ 'Cloudflare', __( 'CDN e protezione del sito', 'scudo-cookie-privacy' ) ],
@@ -715,8 +735,6 @@ class Scudo_Wizard {
                                 'el.appendChild(badge);' .
                             '}' .
                         '});' .
-                        'save("purposes",d.purposes||{});' .
-                        'save("services",d.services||{});' .
                     '});' .
             '}' .
             'function save(key,value){' .

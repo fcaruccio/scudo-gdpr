@@ -247,6 +247,36 @@ class Scudo_Scanner {
             'provider' => 'LinkedIn Corporation',
         ],
 
+        // ── Brevo ──
+        'sib_cuid' => [
+            'name'     => 'sib_cuid',
+            'category' => 'marketing',
+            'duration' => '6 mesi',
+            'desc'     => 'Identificativo assegnato dal tracker di Brevo per riconoscere il visitatore e collegare le pagine viste al contatto in rubrica.',
+            'provider' => 'Brevo SAS',
+        ],
+        'email_id' => [
+            'name'     => 'email_id',
+            'category' => 'marketing',
+            'duration' => '2 ore e 24 minuti',
+            'desc'     => 'Impostato dal plugin Brevo dopo l\'iscrizione da un modulo: contiene l\'indirizzo email e collega le azioni successive al contatto.',
+            'provider' => 'Questo sito (plugin Brevo)',
+        ],
+        'session_id' => [
+            'name'     => 'session_id',
+            'category' => 'marketing',
+            'duration' => '2 ore e 24 minuti',
+            'desc'     => 'Impostato dal plugin Brevo dopo l\'iscrizione da un modulo per riconoscere la sessione.',
+            'provider' => 'Questo sito (plugin Brevo)',
+        ],
+        'BrevoConversations' => [
+            'name'     => 'BrevoConversations.* (memoria locale)',
+            'category' => 'preferences',
+            'duration' => 'Fino a cancellazione',
+            'desc'     => 'Dati salvati dalla chat Brevo Conversations per ritrovare la conversazione in corso.',
+            'provider' => 'Brevo SAS',
+        ],
+
         // ── Google Fonts / Preferences ──
         'NID' => [
             'name'     => 'NID',
@@ -532,7 +562,7 @@ class Scudo_Scanner {
         }
 
         // Google Ads
-        if ( preg_match( '/googleadservices\.com|googlesyndication\.com|doubleclick\.net/', $html ) ) {
+        if ( preg_match( '/googleadservices\.com|googlesyndication\.com|doubleclick\.net|gtag\/js\?id=AW-/', $html ) ) {
             $detected = array_merge( $detected, [ '_gcl_aw', '_gcl_au', 'test_cookie', 'IDE' ] );
         }
 
@@ -554,6 +584,17 @@ class Scudo_Scanner {
         // LinkedIn
         if ( preg_match( '/linkedin\.com\/insight|snap\.licdn\.com/', $html ) ) {
             $detected = array_merge( $detected, [ 'li_sugr', 'bcookie', 'ln_or' ] );
+        }
+
+        // Brevo: tracker del sito e chat
+        if ( preg_match( '/sibautomation\.com|cdn\.brevo\.com\/js\/sdk/', $html ) ) {
+            $detected[] = 'sib_cuid';
+        }
+        if ( preg_match( '/conversations-widget\.(brevo|sendinblue)\.com/', $html ) ) {
+            $detected[] = 'BrevoConversations';
+        }
+        if ( class_exists( 'SIB_Manager' ) ) {
+            $detected = array_merge( $detected, [ 'email_id', 'session_id' ] );
         }
 
         // YouTube
@@ -586,6 +627,21 @@ class Scudo_Scanner {
         }
 
         return null;
+    }
+
+    /**
+     * Nomi dei cookie da cancellare quando si revoca una categoria. I nomi che
+     * finiscono con _ (o _hj) sono prefissi.
+     */
+    public static function get_cookie_names_by_category(): array {
+        $names = [];
+        foreach ( self::KNOWN_COOKIES as $pattern => $info ) {
+            // session_id è un nome generico: potrebbe essere di un altro plugin
+            if ( $info['category'] !== 'necessary' && $pattern !== 'session_id' ) {
+                $names[ $info['category'] ][] = $pattern;
+            }
+        }
+        return $names;
     }
 
     /* ── Elenco di tutti i cookie noti (per l'admin) ─────────────── */

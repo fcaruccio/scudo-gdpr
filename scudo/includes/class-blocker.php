@@ -2,9 +2,15 @@
 /**
  * Blocco preventivo di script e iframe prima del consenso.
  *
- * Usa output buffering per riscrivere l'HTML in uscita:
+ * Riscrive l'HTML finale con il filtro nativo wp_template_enhancement_output_buffer
+ * (WordPress 6.9+):
  * - Script di terze parti: type → text/plain, aggiunge data-gdpr-category
  * - Iframe (YouTube, Maps, ecc.): sostituiti con placeholder
+ *
+ * Il blocco è identico per tutti i visitatori e non guarda il cookie del consenso:
+ * è banner.js a sbloccare le categorie accettate. Se l'HTML dipendesse dal consenso,
+ * una cache di pagina potrebbe servire a chi non ha ancora scelto la copia generata
+ * per chi ha accettato, con i tracker liberi.
  */
 
 defined( 'ABSPATH' ) || exit;
@@ -16,6 +22,10 @@ class Scudo_Blocker {
      * L'ordine conta: il primo match vince.
      */
     private const DOMAIN_MAP = [
+        // Google Ads caricato con gtag.js: va prima di googletagmanager.com
+        'gtag/js?id=aw-'            => 'marketing',
+        'gtag/js?id=dc-'            => 'marketing',
+
         // Analytics
         'google-analytics.com'      => 'analytics',
         'googletagmanager.com'      => 'analytics',
@@ -39,17 +49,28 @@ class Scudo_Blocker {
         'snap.licdn.com'            => 'marketing',
         'ads-twitter.com'           => 'marketing',
         'platform.twitter.com'      => 'marketing',
-        'tiktok.com'                => 'marketing',
-        'pinterest.com'             => 'marketing',
+        'analytics.tiktok.com'      => 'marketing',
+        'tiktok.com/embed'          => 'marketing',
+        'ct.pinterest.com'          => 'marketing',
+        's.pinimg.com/ct'           => 'marketing',
+        'assets.pinterest.com'      => 'marketing',
         'amazon-adsystem.com'       => 'marketing',
         'criteo.com'                => 'marketing',
         'outbrain.com'              => 'marketing',
         'taboola.com'               => 'marketing',
 
+        // Brevo (ex Sendinblue): tracker del sito, nuovo e vecchio, e notifiche push
+        'sibautomation.com'         => 'marketing',
+        'cdn.brevo.com/js/sdk'      => 'marketing',
+        'cdn.by.wonderpush.com'     => 'marketing',
+
         // Social embeds (marketing perché installano cookie di tracciamento)
         'platform.instagram.com'    => 'marketing',
+        'instagram.com/embed'       => 'marketing',
 
         // Preferenze
+        'conversations-widget.brevo.com'      => 'preferences', // chat Brevo Conversations
+        'conversations-widget.sendinblue.com' => 'preferences',
         'fonts.googleapis.com'      => 'preferences',
         'fonts.gstatic.com'         => 'preferences',
     ];
@@ -71,42 +92,7 @@ class Scudo_Blocker {
     /* ── Init ────────────────────────────────────────────────────── */
 
     public static function init(): void {
-        // Non bloccare in admin, login, cron
-        if ( is_admin() || wp_doing_cron() ) {
-            return;
-        }
-
-        $consent = Scudo_Consent::get_current_consent();
-        $all_accepted = $consent !== null && ! empty( $consent['analytics'] ) && ! empty( $consent['marketing'] ) && ! empty( $consent['preferences'] );
-        $fonts_active = class_exists( 'Scudo_Fonts' ) && Scudo_Fonts::is_active();
-
-        // Se tutto è accettato E i font non sono in self-hosting, non intercettiamo (performance)
-        if ( $all_accepted && ! $fonts_active ) {
-            return;
-        }
-
-        add_action( 'template_redirect', [ __CLASS__, 'start_buffer' ], 1 );
-        add_action( 'shutdown', [ __CLASS__, 'end_buffer' ], 0 );
-    }
-
-    private static int $buffer_level = 0;
-
-    public static function start_buffer(): void {
-        ob_start( [ __CLASS__, 'process_buffer' ] );
-        self::$buffer_level = ob_get_level();
-    }
-
-    /**
-     * Chiudi esplicitamente il buffer che abbiamo aperto.
-     *
-     * WordPress.org richiede che ogni ob_start() abbia un ob_end_*() corrispondente
-     * nello stesso scope logico, per evitare disallineamenti nella pila dei buffer
-     * quando altri plugin/temi interagiscono con l'output buffering.
-     */
-    public static function end_buffer(): void {
-        if ( self::$buffer_level > 0 && ob_get_level() >= self::$buffer_level ) {
-            ob_end_flush();
-        }
+        add_filter( 'wp_template_enhancement_output_buffer', [ __CLASS__, 'process_buffer' ] );
     }
 
     /* ── Processa l'HTML in output ───────────────────────────────── */
@@ -116,20 +102,19 @@ class Scudo_Blocker {
             return $html; // non è HTML, non toccare
         }
 
-        $consent = Scudo_Consent::get_current_consent();
         $options = scudo_options();
 
         // Pattern personalizzati dall'admin
         $custom_patterns = array_filter( array_map( 'trim', explode( "\n", $options['custom_block_patterns'] ) ) );
 
         // Blocca script inline e con src
-        $html = self::block_scripts( $html, $consent, $custom_patterns );
+        $html = self::block_scripts( $html, $custom_patterns );
 
         // Blocca iframe
-        $html = self::block_iframes( $html, $consent );
+        $html = self::block_iframes( $html );
 
         // Blocca link preconnect/prefetch per risorse bloccate
-        $html = self::block_link_hints( $html, $consent );
+        $html = self::block_link_hints( $html );
 
         // Self-hosting Google Fonts: riscrivi URL
         if ( class_exists( 'Scudo_Fonts' ) && Scudo_Fonts::is_active() ) {
@@ -141,14 +126,20 @@ class Scudo_Blocker {
 
     /* ── Blocco script ───────────────────────────────────────────── */
 
-    private static function block_scripts( string $html, ?array $consent, array $custom_patterns ): string {
+    private static function block_scripts( string $html, array $custom_patterns ): string {
         // Regex per catturare tag <script ...>...</script> e <script ... />
         return preg_replace_callback(
             '/<script\b([^>]*)>(.*?)<\/script>/is',
-            function ( $match ) use ( $consent, $custom_patterns ) {
+            function ( $match ) use ( $custom_patterns ) {
                 $attrs   = $match[1];
                 $content = $match[2];
                 $full    = $match[0];
+
+                // Dati strutturati, template e import map non si eseguono: disattivarli
+                // toglierebbe i rich result da Google senza proteggere nessuno.
+                if ( self::is_data_block( $attrs ) ) {
+                    return $full;
+                }
 
                 // Se ha già data-gdpr-category="necessary", non bloccare
                 if ( preg_match( '/data-gdpr-category\s*=\s*["\']necessary["\']/', $attrs ) ) {
@@ -157,11 +148,7 @@ class Scudo_Blocker {
 
                 // Se ha data-gdpr-category impostato manualmente, rispettalo
                 if ( preg_match( '/data-gdpr-category\s*=\s*["\'](\w+)["\']/', $attrs, $cat_match ) ) {
-                    $category = $cat_match[1];
-                    if ( self::category_allowed( $category, $consent ) ) {
-                        return $full;
-                    }
-                    return self::disable_script( $attrs, $content, $category );
+                    return self::disable_script( $attrs, $content, $cat_match[1] );
                 }
 
                 // Determina categoria dal contenuto o src
@@ -171,23 +158,35 @@ class Scudo_Blocker {
                     return $full; // script non riconosciuto → non bloccare (principio: non rompere il sito)
                 }
 
-                if ( self::category_allowed( $category, $consent ) ) {
-                    return $full;
-                }
-
                 return self::disable_script( $attrs, $content, $category );
             },
             $html
         ) ?? $html;
     }
 
-    private static function disable_script( string $attrs, string $content, string $category ): string {
-        // Cambia type a text/plain per impedire l'esecuzione
-        if ( preg_match( '/\btype\s*=/', $attrs ) ) {
-            $attrs = preg_replace( '/\btype\s*=\s*["\'][^"\']*["\']/', 'type="text/plain"', $attrs );
-        } else {
-            $attrs .= ' type="text/plain"';
+    /** Tipo dichiarato dallo script, in minuscolo; stringa vuota se manca. */
+    private static function script_type( string $attrs ): string {
+        if ( preg_match( '/(?<![\w-])type\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/i', $attrs, $m ) ) {
+            return strtolower( trim( end( $m ) ) );
         }
+        return '';
+    }
+
+    /**
+     * Vero per i blocchi che il browser non esegue mai. Si elencano questi e non i tipi
+     * eseguibili: i plugin di ottimizzazione inventano tipi propri (rocketlazyloadscript,
+     * litespeed/javascript) che poi eseguono, e quelli vanno bloccati.
+     */
+    private static function is_data_block( string $attrs ): bool {
+        return (bool) preg_match( '#json|template|importmap|speculationrules|text/(plain|html|x-)#', self::script_type( $attrs ) );
+    }
+
+    private static function disable_script( string $attrs, string $content, string $category ): string {
+        // Cambia type a text/plain per impedire l'esecuzione; il tipo «module» va
+        // ricordato, perché banner.js deve rimetterlo quando sblocca lo script.
+        $is_module = self::script_type( $attrs ) === 'module';
+        $attrs     = preg_replace( '/(?<![\w-])type\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)/i', '', $attrs );
+        $attrs    .= ' type="text/plain"' . ( $is_module ? ' data-gdpr-type="module"' : '' );
 
         // Aggiungi data-gdpr-category se non presente
         if ( ! str_contains( $attrs, 'data-gdpr-category' ) ) {
@@ -199,10 +198,10 @@ class Scudo_Blocker {
 
     /* ── Blocco iframe ───────────────────────────────────────────── */
 
-    private static function block_iframes( string $html, ?array $consent ): string {
+    private static function block_iframes( string $html ): string {
         return preg_replace_callback(
             '/<iframe\b([^>]*)(?:\/>|>(.*?)<\/iframe>)/is',
-            function ( $match ) use ( $consent ) {
+            function ( $match ) {
                 $attrs = $match[1];
                 $full  = $match[0];
 
@@ -216,10 +215,6 @@ class Scudo_Blocker {
 
                 if ( $category === null ) {
                     return $full; // iframe non riconosciuto
-                }
-
-                if ( self::category_allowed( $category, $consent ) ) {
-                    return $full;
                 }
 
                 return self::create_iframe_placeholder( $attrs, $category );
@@ -281,10 +276,10 @@ class Scudo_Blocker {
         // Estrai dimensioni dall'iframe originale
         $width  = '100%';
         $height = '400px';
-        if ( preg_match( '/\bwidth\s*=\s*["\']?(\d+)/', $attrs, $m ) ) {
-            $width = $m[1] . 'px';
+        if ( preg_match( '/(?<![\w-])width\s*=\s*["\']?(\d+)(%?)/i', $attrs, $m ) ) {
+            $width = $m[1] . ( $m[2] ?: 'px' );
         }
-        if ( preg_match( '/\bheight\s*=\s*["\']?(\d+)/', $attrs, $m ) ) {
+        if ( preg_match( '/(?<![\w-])height\s*=\s*["\']?(\d+)(%?)/i', $attrs, $m ) && $m[2] === '' ) {
             $height = $m[1] . 'px';
         }
 
@@ -306,7 +301,10 @@ class Scudo_Blocker {
         $privacy_note = esc_html__( 'Per tutelare la tua privacy, questo contenuto non viene caricato automaticamente. Se scegli di visualizzarlo, i tuoi dati potrebbero essere condivisi con', 'scudo-cookie-privacy' );
         $btn_text     = esc_html__( 'Gestisci le tue preferenze cookie', 'scudo-cookie-privacy' );
 
-        return '<div class="scudo-placeholder" data-gdpr-category="' . $cat_attr . '" data-gdpr-src="' . esc_attr( $src ) . '" data-gdpr-attrs="' . esc_attr( $attrs ) . '" style="width:' . esc_attr( $width ) . ';height:' . esc_attr( $height ) . '">'
+        // rawurlencode e non solo esc_attr: il browser decodifica le entità, e un titolo
+        // con &quot; (per esempio di un video YouTube) uscirebbe dal suo attributo quando
+        // banner.js ricostruisce l'iframe.
+        return '<div class="scudo-placeholder" data-gdpr-category="' . $cat_attr . '" data-gdpr-src="' . esc_attr( $src ) . '" data-gdpr-attrs="' . esc_attr( rawurlencode( $attrs ) ) . '" style="width:' . esc_attr( $width ) . ';height:' . esc_attr( $height ) . '">'
              . '<div class="scudo-placeholder__inner">'
              . '<div class="scudo-placeholder__icon">' . $icon . '</div>'
              . '<p class="scudo-placeholder__title">' . $title . '</p>'
@@ -337,15 +335,15 @@ class Scudo_Blocker {
 
     /* ── Blocco link preconnect/prefetch ──────────────────────────── */
 
-    private static function block_link_hints( string $html, ?array $consent ): string {
+    private static function block_link_hints( string $html ): string {
         return preg_replace_callback(
             '/<link\b([^>]*)\brel\s*=\s*["\'](?:preconnect|dns-prefetch|prefetch|preload)["\']([^>]*)\/?\s*>/i',
-            function ( $match ) use ( $consent ) {
+            function ( $match ) {
                 $attrs = $match[1] . $match[2];
                 $full  = $match[0];
 
                 $category = self::detect_category( $attrs, [] );
-                if ( $category === null || self::category_allowed( $category, $consent ) ) {
+                if ( $category === null ) {
                     return $full;
                 }
 
@@ -383,14 +381,5 @@ class Scudo_Blocker {
             }
         }
         return null;
-    }
-
-    /* ── Verifica se la categoria è consentita ───────────────────── */
-
-    private static function category_allowed( string $category, ?array $consent ): bool {
-        if ( $category === 'necessary' ) {
-            return true;
-        }
-        return $consent !== null && ! empty( $consent[ $category ] );
     }
 }

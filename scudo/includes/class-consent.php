@@ -16,6 +16,8 @@ class Scudo_Consent {
     public static function init(): void {
         add_action( 'wp_ajax_scudo_save_consent', [ __CLASS__, 'ajax_save' ] );
         add_action( 'wp_ajax_nopriv_scudo_save_consent', [ __CLASS__, 'ajax_save' ] );
+        add_action( 'wp_ajax_scudo_nonce', [ __CLASS__, 'ajax_nonce' ] );
+        add_action( 'wp_ajax_nopriv_scudo_nonce', [ __CLASS__, 'ajax_nonce' ] );
     }
 
     /* ── Attivazione: crea tabella log consensi ──────────────────── */
@@ -52,6 +54,15 @@ class Scudo_Consent {
 
     public static function deactivate(): void {
         // Non eliminiamo la tabella: i dati di consenso servono come prova legale
+    }
+
+    /**
+     * Nonce fresco per le pagine servite dalla cache: quello stampato nell'HTML scade
+     * dopo 12-24 ore e il consenso non verrebbe registrato, cioè mancherebbe la prova.
+     */
+    public static function ajax_nonce(): void {
+        nocache_headers();
+        wp_send_json_success( wp_create_nonce( 'scudo_nonce' ) );
     }
 
     /* ── AJAX: salva consenso ────────────────────────────────────── */

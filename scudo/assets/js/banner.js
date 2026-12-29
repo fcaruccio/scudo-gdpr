@@ -10,6 +10,7 @@
     var COOKIE = C.cookieName || 'scudo_consent';
     var CID_COOKIE = C.cidCookieName || 'scudo_cid';
     var EXPIRY_DAYS = C.expiry || 180;
+    var CATS = ['analytics', 'marketing', 'preferences'];
 
     /* ── Elementi DOM ────────────────────────────────────────────── */
 
@@ -34,8 +35,32 @@
             + ';path=/;SameSite=Lax'+(location.protocol==='https:'?';Secure':'');
     }
 
+    // Un cookie si cancella solo indicando il dominio con cui è stato creato, che da
+    // qui non si può leggere: si prova l'host e ogni dominio superiore.
     function deleteCookie(name) {
-        document.cookie = name + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/;SameSite=Lax;Secure';
+        var past = name + '=;expires=Thu, 01 Jan 1970 00:00:00 GMT;path=/';
+        var parts = location.hostname.split('.');
+        document.cookie = past;
+        while (parts.length > 1) {
+            document.cookie = past + ';domain=' + parts.join('.');
+            parts.shift();
+        }
+    }
+
+    // Toglie cookie e memoria locale delle categorie negate
+    function purge(choices) {
+        var stored = document.cookie.split(';').map(function (c) { return c.split('=')[0].trim(); });
+        Object.keys(C.cookies || {}).forEach(function (cat) {
+            if (choices[cat]) return;
+            C.cookies[cat].forEach(function (known) {
+                var isPrefix = known.slice(-1) === '_' || known === '_hj' || known === 'BrevoConversations';
+                function matches(name) { return isPrefix ? name.indexOf(known) === 0 : name === known; }
+                stored.filter(matches).forEach(deleteCookie);
+                try {
+                    Object.keys(localStorage).filter(matches).forEach(function (k) { localStorage.removeItem(k); });
+                } catch (e) { /* memoria locale non disponibile */ }
+            });
+        });
     }
 
     /* ── UUID semplice ───────────────────────────────────────────── */
@@ -69,6 +94,8 @@
     /* ── Salva il consenso ───────────────────────────────────────── */
 
     function saveConsent(choices, actionType) {
+        var previous = readConsent();
+
         // Cookie consenso (tecnico: non richiede consenso)
         var cookieData = {
             choices: choices,
@@ -81,22 +108,9 @@
         var cid = getCookie(CID_COOKIE) || uuid();
         setCookie(CID_COOKIE, cid, EXPIRY_DAYS);
 
-        // Google Consent Mode v2 update
-        if (C.gcmEnabled && C.gcmUpdateJs) {
-            try {
-                new Function(C.gcmUpdateJs + ';scudoGcmUpdate(' + JSON.stringify(choices) + ');')();
-            } catch (e) { /* silenzioso */ }
-        }
-
-        // Log AJAX (fire-and-forget)
-        if (C.ajaxUrl && C.nonce) {
-            var fd = new FormData();
-            fd.append('action', 'scudo_save_consent');
-            fd.append('nonce', C.nonce);
-            fd.append('consent_action', actionType);
-            fd.append('choices', JSON.stringify(choices));
-            fetch(C.ajaxUrl, { method: 'POST', body: fd, credentials: 'same-origin' }).catch(function () {});
-        }
+        updateGcm(choices);
+        logConsent(choices, actionType, C.nonce, true);
+        purge(choices);
 
         // Attiva gli script bloccati per le categorie consentite
         activateScripts(choices);
@@ -104,31 +118,77 @@
 
         // Dispatch evento custom per altri plugin
         document.dispatchEvent(new CustomEvent('scudoConsent', { detail: choices }));
+
+        // Uno script già partito non si può fermare: se è stata revocata una categoria
+        // prima concessa, solo ricaricare la pagina interrompe davvero il tracciamento.
+        if (previous && CATS.some(function (c) { return previous[c] && !choices[c]; })) {
+            location.reload();
+        }
+    }
+
+    /* ── Google Consent Mode v2 ──────────────────────────────────── */
+
+    function updateGcm(choices) {
+        if (!C.gcmEnabled || typeof window.gtag !== 'function') return;
+        function state(cat) { return choices[cat] ? 'granted' : 'denied'; }
+        window.gtag('consent', 'update', {
+            ad_storage: state('marketing'),
+            ad_user_data: state('marketing'),
+            ad_personalization: state('marketing'),
+            analytics_storage: state('analytics'),
+            functionality_storage: state('preferences'),
+            personalization_storage: state('preferences')
+        });
+    }
+
+    /* ── Registro dei consensi ───────────────────────────────────── */
+
+    function logConsent(choices, actionType, nonce, retry) {
+        if (!C.ajaxUrl) return;
+        var fd = new FormData();
+        fd.append('action', 'scudo_save_consent');
+        fd.append('nonce', nonce);
+        fd.append('consent_action', actionType);
+        fd.append('choices', JSON.stringify(choices));
+        // keepalive: la richiesta deve arrivare anche se la pagina si ricarica
+        fetch(C.ajaxUrl, { method: 'POST', body: fd, credentials: 'same-origin', keepalive: true }).then(function (r) {
+            // Pagina servita dalla cache con nonce scaduto: se ne chiede uno nuovo
+            if (r.status !== 403 || !retry) return;
+            return fetch(C.ajaxUrl + '?action=scudo_nonce', { credentials: 'same-origin' })
+                .then(function (n) { return n.json(); })
+                .then(function (n) { logConsent(choices, actionType, n.data, false); });
+        }).catch(function () {});
     }
 
     /* ── Attiva script bloccati ──────────────────────────────────── */
 
+    // Rispetta l'ordine della pagina: uno script esterno senza async o defer deve finire
+    // di caricarsi prima di eseguire il successivo, altrimenti chi dipende da lui fallisce.
     function activateScripts(choices) {
-        var scripts = document.querySelectorAll('script[type="text/plain"][data-gdpr-category]');
-        for (var i = 0; i < scripts.length; i++) {
-            var cat = scripts[i].getAttribute('data-gdpr-category');
-            if (choices[cat]) {
-                var newScript = document.createElement('script');
-                // Copia attributi
-                for (var j = 0; j < scripts[i].attributes.length; j++) {
-                    var attr = scripts[i].attributes[j];
-                    if (attr.name === 'type') continue;
-                    if (attr.name === 'data-gdpr-category') continue;
-                    newScript.setAttribute(attr.name, attr.value);
-                }
-                newScript.type = 'text/javascript';
-                // Se ha contenuto inline
-                if (scripts[i].textContent) {
-                    newScript.textContent = scripts[i].textContent;
-                }
-                scripts[i].parentNode.replaceChild(newScript, scripts[i]);
+        var queue = Array.prototype.filter.call(
+            document.querySelectorAll('script[type="text/plain"][data-gdpr-category]'),
+            function (s) { return choices[s.getAttribute('data-gdpr-category')]; }
+        );
+
+        (function next() {
+            var old = queue.shift();
+            if (!old) return;
+            if (!old.parentNode) return next();
+
+            var script = document.createElement('script');
+            for (var i = 0; i < old.attributes.length; i++) {
+                var attr = old.attributes[i];
+                if (/^(type|data-gdpr-category|data-gdpr-type)$/.test(attr.name)) continue;
+                script.setAttribute(attr.name, attr.value);
             }
-        }
+            if (old.getAttribute('data-gdpr-type')) script.type = old.getAttribute('data-gdpr-type');
+            script.textContent = old.textContent;
+
+            var wait = script.src && !old.hasAttribute('async') && !old.hasAttribute('defer') && script.type !== 'module';
+            if (wait) script.onload = script.onerror = next;
+            old.parentNode.replaceChild(script, old);
+            if (!wait) next();
+        })();
     }
 
     /* ── Attiva placeholder iframe ───────────────────────────────── */
@@ -146,18 +206,13 @@
     function restoreIframe(placeholder) {
         var src = placeholder.getAttribute('data-gdpr-src');
         if (!src) return;
-        var iframe = document.createElement('iframe');
+        // Ricostruisce l'iframe con tutti i suoi attributi (title, allow, class…)
+        var tpl = document.createElement('template');
+        tpl.innerHTML = '<iframe ' + decodeURIComponent(placeholder.getAttribute('data-gdpr-attrs') || '') + '></iframe>';
+        var iframe = tpl.content.firstChild;
         iframe.src = src;
-        // Recupera attributi originali se possibile
-        var attrsRaw = placeholder.getAttribute('data-gdpr-attrs') || '';
-        var widthMatch = attrsRaw.match(/width\s*=\s*["']?(\d+)/);
-        var heightMatch = attrsRaw.match(/height\s*=\s*["']?(\d+)/);
-        if (widthMatch) iframe.width = widthMatch[1];
-        if (heightMatch) iframe.height = heightMatch[1];
-        iframe.style.width = placeholder.style.width || '100%';
-        iframe.style.height = placeholder.style.height || '400px';
-        iframe.setAttribute('allowfullscreen', '');
-        iframe.setAttribute('loading', 'lazy');
+        if (!iframe.hasAttribute('loading')) iframe.setAttribute('loading', 'lazy');
+        if (!iframe.hasAttribute('allowfullscreen')) iframe.setAttribute('allowfullscreen', '');
         placeholder.parentNode.replaceChild(iframe, placeholder);
     }
 
@@ -167,9 +222,11 @@
         banner.hidden = false;
         banner.setAttribute('aria-hidden', 'false');
         if (reopen) reopen.hidden = true;
-        // Focus trap: focus sul primo pulsante
-        var firstBtn = banner.querySelector('button');
-        if (firstBtn) firstBtn.focus();
+        // Il focus va al banner, non al primo pulsante: altrimenti «Accetta» apparirebbe
+        // evidenziato rispetto a «Rifiuta» e un Invio premuto per caso varrebbe consenso.
+        banner.tabIndex = -1;
+        banner.style.outline = 'none';
+        banner.focus({ preventScroll: true });
     }
 
     function hideBanner() {
@@ -183,10 +240,9 @@
         prefs.setAttribute('aria-hidden', 'false');
         // Imposta toggle in base al consenso corrente
         var consent = readConsent();
-        var cats = ['analytics', 'marketing', 'preferences'];
-        for (var i = 0; i < cats.length; i++) {
-            var cb = prefs.querySelector('[data-gdpr-cat="' + cats[i] + '"]');
-            if (cb) cb.checked = consent ? !!consent[cats[i]] : false;
+        for (var i = 0; i < CATS.length; i++) {
+            var cb = prefs.querySelector('[data-gdpr-cat="' + CATS[i] + '"]');
+            if (cb) cb.checked = consent ? !!consent[CATS[i]] : false;
         }
         // Focus sul pannello
         var closeBtn = prefs.querySelector('.scudo-prefs__close');
@@ -219,10 +275,9 @@
 
     function savePrefs() {
         var choices = { necessary: true };
-        var cats = ['analytics', 'marketing', 'preferences'];
-        for (var i = 0; i < cats.length; i++) {
-            var cb = prefs.querySelector('[data-gdpr-cat="' + cats[i] + '"]');
-            choices[cats[i]] = cb ? cb.checked : false;
+        for (var i = 0; i < CATS.length; i++) {
+            var cb = prefs.querySelector('[data-gdpr-cat="' + CATS[i] + '"]');
+            choices[CATS[i]] = cb ? cb.checked : false;
         }
         saveConsent(choices, 'custom');
         hideBanner();
@@ -269,7 +324,8 @@
     if (consent === null) {
         showBanner();
     } else {
-        // Consenso esistente: attiva script e mostra widget riapertura
+        // Consenso esistente: il server blocca sempre, qui si sblocca ciò che è stato accettato
+        updateGcm(consent);
         activateScripts(consent);
         activatePlaceholders(consent);
         if (reopen) reopen.hidden = false;

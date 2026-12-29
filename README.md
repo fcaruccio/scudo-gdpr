@@ -2,16 +2,16 @@
 
 **Scudo** è un plugin WordPress gratuito e open-source sviluppato da [**VELOCIA**](https://velocia.it), che lo rilascia gratuitamente alla comunità WordPress.
 
-Un plugin GDPR leggero (12 KB totali tra CSS e JS), senza dipendenze esterne, senza jQuery, progettato per la conformità al GDPR e alle linee guida del Garante Privacy italiano (giugno 2021). Funziona con qualsiasi tema WordPress.
+Un plugin GDPR leggero (13 KB totali tra CSS e JS), senza dipendenze esterne, senza jQuery, progettato per la conformità al GDPR e alle linee guida del Garante Privacy italiano (cookie, giugno 2021; tracking pixel nelle email, aprile 2026). Funziona con qualsiasi tema WordPress.
 
-> **Stato:** in fase di approvazione sulla directory ufficiale WordPress.org. Nel frattempo puoi scaricarlo da qui e installarlo manualmente.
+> **Stato:** non ancora presente nella directory ufficiale WordPress.org. Puoi scaricarlo da qui e installarlo manualmente.
 
 ---
 
 ## Installazione
 
 1. Vai nella sezione [Releases](../../releases) di questo repository
-2. Scarica il file `scudo-1.0.0.zip`
+2. Scarica il file zip dell'ultima versione
 3. Nel tuo WordPress, vai su **Plugin → Aggiungi nuovo → Carica plugin**
 4. Seleziona il file zip scaricato e clicca **Installa ora**
 5. Attiva il plugin
@@ -44,10 +44,13 @@ Mostra un banner conforme alle linee guida del Garante Privacy italiano del 2021
 Scudo blocca automaticamente gli script di tracciamento **prima** che vengano eseguiti, finché l'utente non dà il consenso. Sono riconosciuti oltre 30 servizi:
 
 - **Analytics:** Google Analytics/GA4, Google Tag Manager, Matomo, Hotjar, Microsoft Clarity, Plausible
+- **Brevo (ex Sendinblue):** tracker del sito e notifiche push (categoria Marketing), chat Brevo Conversations (categoria Preferenze). I moduli di iscrizione Brevo non vengono bloccati: sono un servizio chiesto dal visitatore
 - **Marketing:** Facebook Pixel, Google Ads, DoubleClick, LinkedIn Insight, TikTok Pixel, Pinterest, Twitter/X, Amazon, Criteo, Outbrain, Taboola
 - **Contenuti incorporati:** YouTube, Vimeo, Google Maps, Instagram, Facebook, Spotify
 
 Per i contenuti incorporati (video, mappe, ecc.) vengono mostrati dei **placeholder interattivi** che spiegano perché il contenuto è bloccato e permettono di aprire le preferenze.
+
+Il blocco è scritto nell'HTML ed è uguale per tutti i visitatori, quindi le cache di pagina non possono servire i tracker liberi a chi non ha scelto. È il browser a sbloccare le categorie accettate. Se il consenso viene **revocato**, Scudo cancella i cookie della categoria e ricarica la pagina per fermare gli script già partiti.
 
 Puoi anche aggiungere **pattern di blocco personalizzati** dalle impostazioni.
 
@@ -93,6 +96,8 @@ Un wizard ti guida nella creazione dell'informativa sulla privacy:
 4. **Tema grafico**: scelta del tema del banner
 5. **Finalizzazione**: il plugin crea automaticamente 3 pagine — Cookie Policy, Privacy Policy e Modulo Diritti
 
+Se il sito invia newsletter, l'informativa può includere la sezione sui **pixel di tracciamento nelle email** richiesta dalle [Linee guida del Garante del 17 aprile 2026](https://www.garanteprivacy.it/home/docweb/-/docweb-display/docweb/10241943). Scudo scrive l'informativa; il consenso e la revoca del solo tracciamento vanno attivati nella piattaforma di invio (in Brevo: *Per-contact pixel tracking consent*).
+
 Usa lo shortcode `[scudo_privacy_policy]` per mostrare l'informativa dinamica generata dal wizard.
 
 ### Modulo per l'esercizio dei diritti (Artt. 15-22 GDPR)
@@ -124,7 +129,7 @@ Scudo aggiunge automaticamente le checkbox di consenso al trattamento dei dati n
 - **Gravity Forms**
 - **Commenti di WordPress**
 
-La checkbox è obbligatoria, con link all'informativa privacy, e viene validata sia lato client che lato server.
+La checkbox è obbligatoria, con link all'informativa privacy. Il controllo avviene nel browser; per Gravity Forms e per i commenti anche sul server.
 
 ### Supporto multilingua
 
@@ -134,7 +139,7 @@ Compatibile con **WPML** e **Polylang**. Tutte le stringhe del banner, del panne
 
 ## Requisiti
 
-- WordPress 5.8 o superiore
+- WordPress 6.9 o superiore
 - PHP 7.4 o superiore
 
 ---
@@ -169,6 +174,7 @@ Scudo è progettato per rispettare:
 - **GDPR** (Regolamento UE 2016/679) — Articoli 4, 5, 6, 7, 12-14, 15-22, 30
 - **Direttiva ePrivacy** (2002/58/CE) e **Codice Privacy italiano** (Art. 122)
 - **Linee guida del Garante Privacy italiano** (giugno 2021) — uguale peso visivo dei pulsanti, X = rifiuto, nessun dark pattern, categorie granulari, rinnovo a 6 mesi, prova del consenso
+- **Linee guida del Garante sui tracking pixel nelle email** (17 aprile 2026, in vigore dal 29 ottobre 2026) — informativa
 - **Google Consent Mode v2** (obbligatorio da marzo 2024 per Google Ads nel SEE)
 
 ---

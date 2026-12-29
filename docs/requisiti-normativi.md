@@ -1,7 +1,30 @@
 # Requisiti GDPR per siti web - Conformità italiana ed europea
 
-**Data analisi: 29 marzo 2026**
-**Ultimo aggiornamento normativo verificato: marzo 2026**
+**Data analisi: 29 marzo 2026. Aggiornamento: 29 dicembre 2026** (sezione qui sotto; il resto del documento è l'analisi di marzo).
+
+---
+
+## 0. Cosa è cambiato fra marzo e dicembre 2026
+
+| Novità | Stato | Cosa comporta per Scudo |
+|---|---|---|
+| [Linee guida del Garante sui tracking pixel nelle email](https://www.garanteprivacy.it/home/docweb/-/docweb-display/docweb/10241943), provv. n. 284 del 17 aprile 2026, G.U. n. 98 del 29 aprile 2026 | **In vigore: termine scaduto il 29 ottobre 2026.** Il Garante le ha messe fra le ispezioni del secondo semestre 2026 ([vademecum del 5 ottobre](https://www.garanteprivacy.it/home/docweb/-/docweb-display/docweb/10303585)) | Voce nell'informativa e promemoria nel wizard (1.1.0) |
+| [Digital Omnibus](https://www.uniconsent.com/blog/digital-omnibus-cookie-rules) sui cookie: sei usi senza consenso, 4 mesi di pausa dopo un rifiuto | **Non in vigore.** Posizione del Consiglio UE di ottobre 2026; il Parlamento non ha ancora una posizione. Fonti secondarie | Nessuna modifica. Il banner resta com'è |
+| [Data Privacy Framework UE-USA](https://www.dataguidance.com/news/eu-cjeu-admits-microsoft-intervener-appeal-concerning) | **Valido.** Ricorso C-703/25 P pendente alla Corte di giustizia. Fonti secondarie | Il testo dell'informativa resta corretto. Se la Corte lo annulla va cambiato subito |
+| [AI Act, art. 50](https://francescogruner.it/ai-act-articolo-50/): chi parla con un chatbot AI deve saperlo | **Applicabile dal 2 agosto 2026.** Fonti secondarie | Fuori da Scudo: l'avviso va nella chat (anche Brevo Conversations, se usa l'AI) |
+
+Le linee guida cookie del 10 giugno 2021 restano il riferimento per il banner.
+
+### Pixel nelle email: cosa chiede il Garante
+
+- **Consenso** per misurare le aperture della singola persona.
+- **Senza consenso** solo per statistiche aggregate e anonime con pixel uguale per tutti, sicurezza e autenticazione, messaggi istituzionali o di servizio obbligatori. L'informativa serve comunque.
+- **Un solo consenso** può coprire newsletter e pixel, se la richiesta è neutra e il pixel è dichiarato.
+- **Revoca separata**: chi riceve deve poter togliere solo il tracciamento e continuare a ricevere le email, per esempio da un link in fondo al messaggio.
+- **Contatti già in lista**: informativa al primo invio utile e possibilità di revoca.
+- Le scelte vanno **registrate**.
+
+In Brevo la funzione si chiama *Per-contact pixel tracking consent*; per le email transazionali c'è il campo API [`contactPixelTrackingConsent`](https://developers.brevo.com/changelog/2026/7/20).
 
 ---
 

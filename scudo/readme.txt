@@ -1,14 +1,14 @@
 === Scudo Cookie & Privacy ===
 Contributors: francescocaruccio
 Tags: gdpr, cookie, privacy, consent, cookie banner
-Requires at least: 5.8
-Tested up to: 6.9
+Requires at least: 6.9
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.1.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Lightweight GDPR compliance. For real. Cookie banner, script blocking, granular consent, Google Consent Mode v2, privacy policy wizard — all in 12KB.
+Lightweight GDPR compliance. For real. Cookie banner, script blocking, granular consent, Google Consent Mode v2, privacy policy wizard — all in 13KB.
 
 == Description ==
 
@@ -18,9 +18,9 @@ A guided wizard asks who you are, what your site does, and which services you us
 
 = Why Scudo Cookie & Privacy? =
 
-* **12KB total** CSS + JS — the lightest cookie banner on the market
+* **13KB total** CSS + JS — the lightest cookie banner on the market
 * **Zero dependencies** — vanilla JavaScript, no jQuery, no external libraries
-* **Italian Garante Privacy compliant** — June 2021 guidelines
+* **Italian Garante Privacy guidelines** — cookies (June 2021) and email tracking pixels (April 2026)
 * **EU GDPR compliant** — Regulation (EU) 2016/679
 * **Google Consent Mode v2** — built-in, Basic mode
 * **2-minute setup** — guided wizard with autodetect
@@ -30,7 +30,8 @@ A guided wizard asks who you are, what your site does, and which services you us
 * Cookie banner with equal-prominence Accept/Reject buttons (Italian Garante requirement)
 * Close button (X) equals rejection (Garante requirement)
 * Granular preferences panel (necessary, analytics, marketing, preferences)
-* Preventive blocking of 30+ tracking services (Google Analytics, Facebook Pixel, YouTube, Maps, Hotjar, etc.)
+* Preventive blocking of 30+ tracking services (Google Analytics, Facebook Pixel, Brevo, YouTube, Maps, Hotjar, etc.)
+* Withdrawing consent deletes the related cookies and stops running trackers
 * Descriptive placeholders for blocked content (videos, maps, social widgets)
 * Consent logging in the database (legal proof for inspections)
 * Configurable consent expiry (default 6 months as per Garante)
@@ -51,7 +52,7 @@ A guided wizard asks who you are, what your site does, and which services you us
 * Cookie preferences re-open widget
 * Dark/light/custom banner theme
 * WCAG 2.1 AA accessible (keyboard, screen reader, contrast, focus management)
-* Cache plugin compatible (smart bypass when consent is already given)
+* Page cache compatible: the HTML is the same for every visitor, consent is applied in the browser
 
 = Regulatory Compliance =
 
@@ -60,7 +61,8 @@ Scudo Cookie & Privacy is designed to comply with:
 * **GDPR** — Regulation (EU) 2016/679
 * **ePrivacy Directive** — 2002/58/EC
 * **Italian Privacy Code** — D.Lgs. 196/2003 (updated by D.Lgs. 101/2018)
-* **Italian Garante Privacy Guidelines** — June 10, 2021
+* **Italian Garante Privacy Guidelines** — cookies, June 10, 2021
+* **Italian Garante Privacy Guidelines** — tracking pixels in emails, April 17, 2026 (the plugin discloses them in the privacy policy; consent and withdrawal must be set up in your email platform)
 * **Google Consent Mode v2** — mandatory since March 2024
 
 = No Dark Patterns =
@@ -98,11 +100,11 @@ The wizard guides you in 5 steps:
 
 = Does Scudo Cookie & Privacy slow down my site? =
 
-No. Scudo Cookie & Privacy weighs 12KB total (CSS + JS) with no external dependencies. If the visitor has already given consent, the output buffer doesn't even activate — zero overhead.
+No. Scudo Cookie & Privacy weighs 13KB total (CSS + JS) with no external dependencies.
 
 = Does it work with caching plugins? =
 
-Yes. Consent is managed entirely client-side (cookie + JavaScript). The output buffer deactivates automatically when consent has been given.
+Yes. Trackers are always blocked in the HTML, which is identical for every visitor and safe to cache. The visitor's choice is stored in a cookie and applied by JavaScript in the browser.
 
 = Do I need to configure Google Consent Mode manually? =
 
@@ -114,11 +116,15 @@ Yes. Scudo Cookie & Privacy automatically registers all banner strings for trans
 
 = Are Google Fonts blocked? =
 
-Yes. You can also download them locally with one click from the Tools tab — so your site no longer transfers visitor IPs to Google.
+Font stylesheets are not blocked, because that would break your typography. Download them locally with one click from the Tools tab, so your site no longer transfers visitor IPs to Google.
+
+= How does it work with Brevo? =
+
+The Brevo site tracker and web push are blocked until marketing consent, the Brevo Conversations chat until preferences consent. Brevo sign-up forms are not blocked: they are a service the visitor asks for.
 
 = Is the plugin compliant with the Italian Garante Privacy? =
 
-Scudo Cookie & Privacy was designed following the Garante's June 10, 2021 guidelines. Equal-prominence buttons, X = rejection, no dark patterns, 6-month expiry, consent logging.
+Scudo Cookie & Privacy was designed following the Garante's June 10, 2021 cookie guidelines. Equal-prominence buttons, X = rejection, no dark patterns, 6-month expiry, consent logging.
 
 = What happens if I deactivate the plugin? =
 
@@ -179,6 +185,13 @@ When your website includes LinkedIn Insight Tag scripts, this plugin blocks them
 * LinkedIn Privacy Policy: https://www.linkedin.com/legal/privacy-policy
 * LinkedIn User Agreement: https://www.linkedin.com/legal/user-agreement
 
+= Brevo (Brevo SAS) =
+
+When your website includes the Brevo tracker (sibautomation.com, cdn.brevo.com), Brevo web push (cdn.by.wonderpush.com) or the Brevo Conversations chat (conversations-widget.brevo.com), this plugin blocks their scripts until the user gives consent.
+
+* Brevo Privacy Policy: https://www.brevo.com/legal/privacypolicy/
+* Brevo Terms of Use: https://www.brevo.com/legal/termsofuse/
+
 = Other services =
 
 This plugin also blocks scripts from TikTok, Pinterest, Twitter/X, Amazon Ads, Criteo, Outbrain, Taboola, Vimeo, Spotify, Matomo, and Plausible when detected on your website. These are blocked until user consent is given through the cookie banner.
@@ -186,6 +199,22 @@ This plugin also blocks scripts from TikTok, Pinterest, Twitter/X, Amazon Ads, C
 The plugin also detects and can reference privacy policies for Cloudflare, Mailchimp/Intuit, Stripe, and PayPal in the auto-generated Privacy Policy page. These are informational links included in the generated policy text, not active connections made by the plugin.
 
 == Changelog ==
+
+= 1.1.0 =
+* Added Brevo: site tracker, web push and Conversations chat are blocked before consent, with cookie descriptions, automatic detection and privacy policy entry
+* Added email tracking pixels to the privacy policy (Italian Garante guidelines of April 17, 2026, in force since October 29, 2026)
+* Privacy policy now includes recipients, whether data is mandatory, automated decisions, and non-EU transfers whenever a US provider is selected (GDPR Art. 13)
+* Fixed: page caches could serve unblocked trackers to visitors who had not consented
+* Fixed: withdrawing consent now deletes the related cookies and reloads the page to stop running trackers
+* Fixed: the Accept button was focused on page load, giving it more prominence than Reject
+* Fixed: Google Ads tags loaded with analytics-only consent
+* Fixed: structured data (JSON-LD) mentioning social networks was disabled
+* Fixed: consent was not logged on pages cached for more than a day
+* Fixed: Pinterest tag and Instagram embeds were not recognized
+* Fixed: unblocked scripts now run in page order, and embeds keep all their attributes
+* Fixed: form consent text linked to the cookie policy instead of the privacy policy
+* Fixed: regenerating the privacy policy or repeating the wizard created duplicate pages
+* Uses the native WordPress template output buffer; requires WordPress 6.9
 
 = 1.0.3 =
 * Fixed mobile banner excessive height — overrode `.scudo-banner__content` flex-basis in column layout
@@ -217,6 +246,9 @@ The plugin also detects and can reference privacy policies for Cloudflare, Mailc
 * WPML/Polylang support
 
 == Upgrade Notice ==
+
+= 1.1.0 =
+Adds Brevo and the 2026 Garante rules on email tracking pixels. Clear your page cache, run the cookie scan again and regenerate the privacy policy after updating.
 
 = 1.0.1 =
 Plugin renamed, enqueue fixes, external services documented.

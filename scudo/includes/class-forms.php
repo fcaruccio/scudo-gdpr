@@ -31,11 +31,7 @@ class Scudo_Forms {
     /* ── Testi delle checkbox ────────────────────────────────────── */
 
     private static function get_privacy_text(): string {
-        $options = scudo_options();
-        $policy_url = '';
-        if ( ! empty( $options['policy_page'] ) ) {
-            $policy_url = get_permalink( absint( $options['policy_page'] ) );
-        }
+        $policy_url = get_privacy_policy_url();
 
         if ( $policy_url ) {
             return sprintf(

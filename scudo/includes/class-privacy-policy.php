@@ -41,6 +41,7 @@ class Scudo_Privacy_Policy {
                 'analytics'         => false,
                 'marketing'         => false,
                 'newsletter'        => false,
+                'email_tracking'    => false,
                 'ecommerce'         => false,
                 'user_accounts'     => false,
                 'comments'          => false,
@@ -55,6 +56,7 @@ class Scudo_Privacy_Policy {
                 'youtube'           => false,
                 'facebook_pixel'    => false,
                 'mailchimp'         => false,
+                'brevo'             => false,
                 'stripe'            => false,
                 'paypal'            => false,
                 'cloudflare'        => false,
@@ -67,7 +69,7 @@ class Scudo_Privacy_Policy {
 
             // Conservazione
             'retention_contact'     => '12 mesi',
-            'retention_analytics'   => '26 mesi',
+            'retention_analytics'   => '14 mesi', // massimo di GA4 standard
             'retention_marketing'   => 'fino a revoca del consenso',
             'retention_ecommerce'   => '10 anni (obbligo fiscale)',
             'retention_accounts'    => 'fino a cancellazione account',
@@ -75,6 +77,11 @@ class Scudo_Privacy_Policy {
             // Pagina generata
             'generated_page_id'     => 0,
         ];
+    }
+
+    /** Promemoria per chi amministra il sito: il plugin scrive l'informativa, non spegne i pixel. */
+    public static function email_tracking_notice(): string {
+        return __( 'Dal 29 ottobre 2026 il Garante richiede il consenso per sapere chi apre le email. Se usi Brevo, Mailchimp o simili il pixel è di norma attivo: dichiaralo qui, indicalo nel testo del modulo di iscrizione e offri in ogni email la revoca del solo tracciamento. In Brevo: Settings → Contacts → Per-contact pixel tracking consent.', 'scudo-cookie-privacy' );
     }
 
     /* ── Render del wizard nell'admin ─────────────────────────────── */
@@ -146,6 +153,7 @@ class Scudo_Privacy_Policy {
                     'analytics'          => __( 'Analisi statistiche (Google Analytics, ecc.)', 'scudo-cookie-privacy' ),
                     'marketing'          => __( 'Marketing e pubblicità', 'scudo-cookie-privacy' ),
                     'newsletter'         => __( 'Invio newsletter', 'scudo-cookie-privacy' ),
+                    'email_tracking'     => __( 'Tracciamento delle aperture delle email (tracking pixel)', 'scudo-cookie-privacy' ),
                     'ecommerce'          => __( 'E-commerce / vendita online', 'scudo-cookie-privacy' ),
                     'user_accounts'      => __( 'Gestione account utente', 'scudo-cookie-privacy' ),
                     'comments'           => __( 'Commenti sul blog', 'scudo-cookie-privacy' ),
@@ -157,6 +165,7 @@ class Scudo_Privacy_Policy {
                         <?php echo esc_html( $label ); ?>
                     </label>
                 <?php endforeach; ?>
+                <p class="description" style="margin-top:12px;"><?php echo esc_html( self::email_tracking_notice() ); ?></p>
             </div>
 
             <!-- Step 4: Servizi terze parti -->
@@ -172,6 +181,7 @@ class Scudo_Privacy_Policy {
                     'youtube'          => 'YouTube (Google LLC)',
                     'facebook_pixel'   => 'Facebook Pixel (Meta Platforms Inc.)',
                     'mailchimp'        => 'Mailchimp (Intuit Inc.)',
+                    'brevo'            => 'Brevo (Brevo SAS)',
                     'stripe'           => 'Stripe (Stripe Inc.)',
                     'paypal'           => 'PayPal (PayPal Holdings Inc.)',
                     'cloudflare'       => 'Cloudflare (Cloudflare Inc.)',
@@ -335,7 +345,8 @@ class Scudo_Privacy_Policy {
         $content = self::generate_content( $data );
 
         // Crea o aggiorna la pagina
-        $existing_id = $data['generated_page_id'] ?? 0;
+        $saved       = get_option( self::OPTION, [] );
+        $existing_id = absint( $saved['generated_page_id'] ?? 0 );
         $page_data = [
             'post_title'   => __( 'Privacy Policy', 'scudo-cookie-privacy' ),
             'post_content' => $content,
@@ -375,6 +386,10 @@ class Scudo_Privacy_Policy {
         $date = wp_date( 'j F Y' );
 
         $c = '';
+        $n = 0;
+        $h = function ( string $title ) use ( &$n ): string {
+            return '<h2>' . ( ++$n ) . '. ' . $title . '</h2>';
+        };
 
         // Intro
         $c .= '<p>' . sprintf(
@@ -384,7 +399,7 @@ class Scudo_Privacy_Policy {
         ) . '</p>';
 
         // 1. Titolare
-        $c .= '<h2>' . __( '1. Titolare del trattamento', 'scudo-cookie-privacy' ) . '</h2>';
+        $c .= $h( __( 'Titolare del trattamento', 'scudo-cookie-privacy' ) );
         $c .= '<p>' . __( 'Il titolare del trattamento dei dati personali è:', 'scudo-cookie-privacy' ) . '</p>';
         $c .= '<p><strong>' . esc_html( $d['controller_name'] ) . '</strong><br>';
         if ( $d['controller_address'] ) $c .= esc_html( $d['controller_address'] ) . '<br>';
@@ -395,22 +410,23 @@ class Scudo_Privacy_Policy {
 
         // 2. DPO
         if ( $d['dpo_enabled'] ) {
-            $c .= '<h2>' . __( '2. Responsabile della Protezione dei Dati (DPO)', 'scudo-cookie-privacy' ) . '</h2>';
+            $c .= $h( __( 'Responsabile della Protezione dei Dati (DPO)', 'scudo-cookie-privacy' ) );
             $c .= '<p>' . esc_html( $d['dpo_name'] );
             if ( $d['dpo_email'] ) $c .= ' — Email: ' . esc_html( $d['dpo_email'] );
             $c .= '</p>';
         }
 
         // 3. Finalità e basi giuridiche
-        $c .= '<h2>' . __( '3. Finalità e basi giuridiche del trattamento', 'scudo-cookie-privacy' ) . '</h2>';
+        $c .= $h( __( 'Finalità e basi giuridiche del trattamento', 'scudo-cookie-privacy' ) );
         $c .= '<p>' . __( 'I tuoi dati personali vengono trattati per le seguenti finalità:', 'scudo-cookie-privacy' ) . '</p>';
 
         $purpose_details = [
             'site_functionality' => [ __( 'Funzionamento del sito web', 'scudo-cookie-privacy' ), __( 'Legittimo interesse (Art. 6.1.f GDPR)', 'scudo-cookie-privacy' ), __( 'Garantire il corretto funzionamento tecnico del sito.', 'scudo-cookie-privacy' ) ],
             'contact_forms'      => [ __( 'Gestione richieste di contatto', 'scudo-cookie-privacy' ), __( 'Consenso (Art. 6.1.a GDPR) / Esecuzione di misure precontrattuali (Art. 6.1.b)', 'scudo-cookie-privacy' ), __( 'Rispondere alle richieste inviate tramite i moduli di contatto.', 'scudo-cookie-privacy' ) ],
-            'analytics'          => [ __( 'Analisi statistiche', 'scudo-cookie-privacy' ), __( 'Consenso (Art. 6.1.a GDPR)', 'scudo-cookie-privacy' ), __( 'Raccogliere dati anonimi sull\'utilizzo del sito per migliorare i servizi offerti.', 'scudo-cookie-privacy' ) ],
+            'analytics'          => [ __( 'Analisi statistiche', 'scudo-cookie-privacy' ), __( 'Consenso (Art. 6.1.a GDPR)', 'scudo-cookie-privacy' ), __( 'Raccogliere dati statistici sull\'utilizzo del sito per migliorare i servizi offerti.', 'scudo-cookie-privacy' ) ],
             'marketing'          => [ __( 'Marketing e pubblicità', 'scudo-cookie-privacy' ), __( 'Consenso (Art. 6.1.a GDPR)', 'scudo-cookie-privacy' ), __( 'Mostrare annunci personalizzati e misurare l\'efficacia delle campagne pubblicitarie.', 'scudo-cookie-privacy' ) ],
             'newsletter'         => [ __( 'Invio newsletter', 'scudo-cookie-privacy' ), __( 'Consenso (Art. 6.1.a GDPR)', 'scudo-cookie-privacy' ), __( 'Inviare comunicazioni periodiche su novità, offerte e contenuti.', 'scudo-cookie-privacy' ) ],
+            'email_tracking'     => [ __( 'Misurazione delle aperture delle email', 'scudo-cookie-privacy' ), __( 'Consenso (Art. 6.1.a GDPR e Art. 122 Codice Privacy)', 'scudo-cookie-privacy' ), __( 'Sapere se e quando le email promozionali vengono aperte, per valutarne l\'efficacia e adattarne contenuti e frequenza.', 'scudo-cookie-privacy' ) ],
             'ecommerce'          => [ __( 'E-commerce', 'scudo-cookie-privacy' ), __( 'Esecuzione del contratto (Art. 6.1.b GDPR) / Obbligo legale (Art. 6.1.c)', 'scudo-cookie-privacy' ), __( 'Gestire ordini, pagamenti, spedizioni e obblighi fiscali.', 'scudo-cookie-privacy' ) ],
             'user_accounts'      => [ __( 'Gestione account utente', 'scudo-cookie-privacy' ), __( 'Esecuzione del contratto (Art. 6.1.b GDPR)', 'scudo-cookie-privacy' ), __( 'Consentire la registrazione e la gestione dell\'area personale.', 'scudo-cookie-privacy' ) ],
             'comments'           => [ __( 'Commenti', 'scudo-cookie-privacy' ), __( 'Consenso (Art. 6.1.a GDPR)', 'scudo-cookie-privacy' ), __( 'Consentire la pubblicazione di commenti sul blog.', 'scudo-cookie-privacy' ) ],
@@ -426,7 +442,7 @@ class Scudo_Privacy_Policy {
         $c .= '</tbody></table>';
 
         // 4. Dati raccolti
-        $c .= '<h2>' . __( '4. Tipologie di dati raccolti', 'scudo-cookie-privacy' ) . '</h2>';
+        $c .= $h( __( 'Tipologie di dati raccolti', 'scudo-cookie-privacy' ) );
         $c .= '<p>' . __( 'Il Sito può raccogliere le seguenti tipologie di dati personali:', 'scudo-cookie-privacy' ) . '</p>';
         $c .= '<ul>';
         $c .= '<li>' . __( '<strong>Dati di navigazione:</strong> indirizzo IP, tipo di browser, sistema operativo, pagine visitate, data e ora di accesso. Questi dati sono raccolti automaticamente dai sistemi informatici del Sito.', 'scudo-cookie-privacy' ) . '</li>';
@@ -439,7 +455,7 @@ class Scudo_Privacy_Policy {
         // 5. Servizi terze parti
         $active_services = array_filter( $d['services'] );
         if ( ! empty( $active_services ) ) {
-            $c .= '<h2>' . __( '5. Servizi di terze parti', 'scudo-cookie-privacy' ) . '</h2>';
+            $c .= $h( __( 'Servizi di terze parti', 'scudo-cookie-privacy' ) );
             $c .= '<p>' . __( 'Il Sito utilizza i seguenti servizi di terze parti che possono raccogliere dati personali:', 'scudo-cookie-privacy' ) . '</p>';
 
             $service_details = [
@@ -450,9 +466,10 @@ class Scudo_Privacy_Policy {
                 'youtube'          => [ 'YouTube', 'Google LLC', __( 'Piattaforma di hosting video. Può installare cookie di profilazione.', 'scudo-cookie-privacy' ), 'https://policies.google.com/privacy' ],
                 'facebook_pixel'   => [ 'Facebook Pixel', 'Meta Platforms Inc.', __( 'Strumento di tracciamento per pubblicità su Facebook/Instagram.', 'scudo-cookie-privacy' ), 'https://www.facebook.com/privacy/policy/' ],
                 'mailchimp'        => [ 'Mailchimp', 'Intuit Inc.', __( 'Servizio di email marketing per l\'invio di newsletter.', 'scudo-cookie-privacy' ), 'https://www.intuit.com/privacy/statement/' ],
+                'brevo'            => [ 'Brevo', 'Brevo SAS', __( 'Piattaforma per l\'invio di email e newsletter, la gestione dei contatti e, se attivati, il tracciamento delle visite al sito e la chat. Cookie utilizzato dal tracker: sib_cuid.', 'scudo-cookie-privacy' ), 'https://www.brevo.com/legal/privacypolicy/' ],
                 'stripe'           => [ 'Stripe', 'Stripe Inc.', __( 'Servizio di elaborazione pagamenti.', 'scudo-cookie-privacy' ), 'https://stripe.com/privacy' ],
                 'paypal'           => [ 'PayPal', 'PayPal Holdings Inc.', __( 'Servizio di elaborazione pagamenti.', 'scudo-cookie-privacy' ), 'https://www.paypal.com/privacy' ],
-                'cloudflare'       => [ 'Cloudflare', 'Cloudflare Inc.', __( 'Servizio CDN e di sicurezza web.', 'scudo-cookie-privacy' ), 'https://www.cloudflare.com/privacypolicy/' ],
+                'cloudflare'       => [ 'Cloudflare', 'Cloudflare Inc.', __( 'Servizio CDN e di sicurezza web.', 'scudo-cookie-privacy' ), '' ], // senza link: WordPress.org scambia l'indirizzo per una risorsa caricata da CDN
                 'hotjar'           => [ 'Hotjar', 'Hotjar Ltd.', __( 'Servizio di analisi comportamentale (heatmap, registrazioni sessioni).', 'scudo-cookie-privacy' ), 'https://www.hotjar.com/privacy/' ],
             ];
 
@@ -460,15 +477,29 @@ class Scudo_Privacy_Policy {
             foreach ( $active_services as $key => $v ) {
                 if ( isset( $service_details[ $key ] ) ) {
                     $sd = $service_details[ $key ];
-                    $c .= '<tr><td style="border:1px solid #ddd;padding:8px;">' . $sd[0] . '</td><td style="border:1px solid #ddd;padding:8px;">' . $sd[1] . '</td><td style="border:1px solid #ddd;padding:8px;">' . $sd[2] . '</td><td style="border:1px solid #ddd;padding:8px;"><a href="' . esc_url( $sd[3] ) . '" target="_blank" rel="noopener">Link</a></td></tr>';
+                    $c .= '<tr><td style="border:1px solid #ddd;padding:8px;">' . $sd[0] . '</td><td style="border:1px solid #ddd;padding:8px;">' . $sd[1] . '</td><td style="border:1px solid #ddd;padding:8px;">' . $sd[2] . '</td><td style="border:1px solid #ddd;padding:8px;">' . ( $sd[3] ? '<a href="' . esc_url( $sd[3] ) . '" target="_blank" rel="noopener">Link</a>' : '—' ) . '</td></tr>';
                 }
             }
             $c .= '</tbody></table>';
         }
 
-        // 6. Trasferimenti extra-UE
-        if ( $d['transfers_extra_eu'] ) {
-            $c .= '<h2>' . __( '6. Trasferimento dei dati fuori dall\'UE', 'scudo-cookie-privacy' ) . '</h2>';
+        // Pixel nelle email (Garante, Linee guida 17 aprile 2026, n. 284)
+        if ( ! empty( $d['purposes']['email_tracking'] ) ) {
+            $c .= $h( __( 'Pixel di tracciamento nelle email', 'scudo-cookie-privacy' ) );
+            $c .= '<p>' . __( 'Le email promozionali e le newsletter che inviamo possono contenere un pixel di tracciamento: un\'immagine trasparente, non visibile, che viene scaricata quando apri il messaggio. Ci permette di sapere se e quando l\'email è stata aperta, quante volte, da quale tipo di dispositivo e da quale indirizzo IP.', 'scudo-cookie-privacy' ) . '</p>';
+            $c .= '<p>' . __( 'Lo usiamo per valutare l\'efficacia delle comunicazioni e adattarne contenuti e frequenza. La base giuridica è il tuo consenso (Art. 122 del Codice Privacy e Art. 6.1.a GDPR), richiesto insieme a quello per ricevere le comunicazioni promozionali.', 'scudo-cookie-privacy' ) . '</p>';
+            $c .= '<p>' . __( 'Puoi revocare il consenso in qualsiasi momento, anche solo per il tracciamento: continuerai a ricevere le email senza pixel e senza alcuna limitazione. Usa il link in fondo a ogni email oppure scrivici ai recapiti indicati in questa informativa.', 'scudo-cookie-privacy' ) . '</p>';
+        }
+
+        // Destinatari (Art. 13.1.e)
+        $c .= $h( __( 'Destinatari dei dati', 'scudo-cookie-privacy' ) );
+        $c .= '<p>' . __( 'I dati possono essere trattati dal personale autorizzato del titolare e da fornitori che operano per suo conto come responsabili del trattamento (Art. 28 GDPR), ad esempio per hosting, manutenzione del sito e invio delle email, oltre ai servizi di terze parti eventualmente indicati sopra. Possono essere comunicati alle autorità quando la legge lo impone. Non vengono diffusi.', 'scudo-cookie-privacy' ) . '</p>';
+
+        // 6. Trasferimenti extra-UE: dichiarati anche quando il titolare non ha spuntato
+        // la casella ma usa fornitori con sede negli Stati Uniti (Art. 13.1.f).
+        $us_services = [ 'google_analytics', 'google_ads', 'google_maps', 'google_fonts', 'youtube', 'facebook_pixel', 'mailchimp', 'stripe', 'paypal', 'cloudflare' ];
+        if ( $d['transfers_extra_eu'] || array_intersect( $us_services, array_keys( $active_services ) ) ) {
+            $c .= $h( __( 'Trasferimento dei dati fuori dall\'UE', 'scudo-cookie-privacy' ) );
             $c .= '<p>' . __( 'Alcuni dei servizi di terze parti utilizzati comportano il trasferimento dei dati personali verso paesi situati al di fuori dello Spazio Economico Europeo (SEE).', 'scudo-cookie-privacy' ) . '</p>';
             $basis_texts = [
                 'dpf'     => __( 'Tali trasferimenti avvengono sulla base del EU-US Data Privacy Framework (DPF), decisione di adeguatezza della Commissione Europea del 10 luglio 2023, verso aziende certificate sotto il DPF.', 'scudo-cookie-privacy' ),
@@ -479,7 +510,7 @@ class Scudo_Privacy_Policy {
         }
 
         // 7. Conservazione
-        $c .= '<h2>' . __( '7. Periodo di conservazione dei dati', 'scudo-cookie-privacy' ) . '</h2>';
+        $c .= $h( __( 'Periodo di conservazione dei dati', 'scudo-cookie-privacy' ) );
         $c .= '<p>' . __( 'I dati personali sono conservati per il tempo strettamente necessario al raggiungimento delle finalità per cui sono stati raccolti:', 'scudo-cookie-privacy' ) . '</p>';
         $c .= '<ul>';
         if ( ! empty( $d['purposes']['contact_forms'] ) ) $c .= '<li>' . __( 'Dati dei moduli di contatto:', 'scudo-cookie-privacy' ) . ' ' . esc_html( $d['retention_contact'] ) . '</li>';
@@ -489,8 +520,13 @@ class Scudo_Privacy_Policy {
         if ( ! empty( $d['purposes']['user_accounts'] ) ) $c .= '<li>' . __( 'Dati account utente:', 'scudo-cookie-privacy' ) . ' ' . esc_html( $d['retention_accounts'] ) . '</li>';
         $c .= '</ul>';
 
+        // Natura del conferimento e decisioni automatizzate (Art. 13.2.e-f)
+        $c .= $h( __( 'Obbligo di fornire i dati e decisioni automatizzate', 'scudo-cookie-privacy' ) );
+        $c .= '<p>' . __( 'I dati contrassegnati come obbligatori nei moduli sono necessari per dare seguito alla tua richiesta: senza, non potremo evaderla. Tutti gli altri dati, compresi quelli per statistiche e marketing, sono facoltativi e il loro mancato conferimento non ha conseguenze.', 'scudo-cookie-privacy' ) . '</p>';
+        $c .= '<p>' . __( 'Il titolare non adotta decisioni basate unicamente su trattamenti automatizzati che producano effetti giuridici o incidano in modo analogo significativamente su di te (Art. 22 GDPR).', 'scudo-cookie-privacy' ) . '</p>';
+
         // 8. Diritti
-        $c .= '<h2>' . __( '8. I tuoi diritti', 'scudo-cookie-privacy' ) . '</h2>';
+        $c .= $h( __( 'I tuoi diritti', 'scudo-cookie-privacy' ) );
         $c .= '<p>' . __( 'Ai sensi degli Artt. 15-22 del GDPR, hai il diritto di:', 'scudo-cookie-privacy' ) . '</p>';
         $c .= '<ul>';
         $c .= '<li>' . __( '<strong>Accesso</strong> (Art. 15): ottenere conferma del trattamento dei tuoi dati e una copia degli stessi.', 'scudo-cookie-privacy' ) . '</li>';
@@ -505,7 +541,7 @@ class Scudo_Privacy_Policy {
         $c .= '<p>' . sprintf( __( 'Per esercitare i tuoi diritti, puoi contattarci all\'indirizzo email: <strong>%s</strong>', 'scudo-cookie-privacy' ), esc_html( $d['controller_email'] ) ) . '</p>';
 
         // 9. Reclamo
-        $c .= '<h2>' . __( '9. Diritto di reclamo', 'scudo-cookie-privacy' ) . '</h2>';
+        $c .= $h( __( 'Diritto di reclamo', 'scudo-cookie-privacy' ) );
         $c .= '<p>' . __( 'Hai il diritto di proporre reclamo all\'autorità di controllo competente. In Italia, l\'autorità è il Garante per la Protezione dei Dati Personali:', 'scudo-cookie-privacy' ) . '</p>';
         $c .= '<p>Garante per la Protezione dei Dati Personali<br>';
         $c .= 'Piazza Venezia 11, 00187 Roma<br>';
@@ -513,7 +549,7 @@ class Scudo_Privacy_Policy {
         $c .= 'Email: protocollo@gpdp.it — PEC: protocollo@pec.gpdp.it</p>';
 
         // 10. Aggiornamenti
-        $c .= '<h2>' . __( '10. Aggiornamenti della presente informativa', 'scudo-cookie-privacy' ) . '</h2>';
+        $c .= $h( __( 'Aggiornamenti della presente informativa', 'scudo-cookie-privacy' ) );
         $c .= '<p>' . __( 'La presente informativa può essere soggetta ad aggiornamenti. Ti invitiamo a consultare periodicamente questa pagina per verificare eventuali modifiche.', 'scudo-cookie-privacy' ) . '</p>';
         // translators: %s is the date of the last update.
         $c .= '<p><em>' . sprintf( __( 'Ultimo aggiornamento: %s', 'scudo-cookie-privacy' ), $date ) . '</em></p>';

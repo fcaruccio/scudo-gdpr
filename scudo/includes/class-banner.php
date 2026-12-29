@@ -46,12 +46,11 @@ class Scudo_Banner {
             'expiry'        => absint( $options['consent_expiry'] ),
             'policyVersion' => get_option( 'scudo_policy_version', '' ),
             'gcmEnabled'    => ! empty( $options['gcm_enabled'] ),
-            'gcmUpdateJs'   => ! empty( $options['gcm_enabled'] ) ? Scudo_GCM::get_update_js() : '',
+            'cookies'       => Scudo_Scanner::get_cookie_names_by_category(),
         ] );
 
         // CSS custom per i colori del banner
-        $css = self::generate_custom_css( $options );
-        wp_add_inline_style( 'scudo-banner', $css );
+        wp_add_inline_style( 'scudo-banner', wp_strip_all_tags( self::generate_custom_css( $options ) ) );
     }
 
     /* ── Render HTML del banner ──────────────────────────────────── */

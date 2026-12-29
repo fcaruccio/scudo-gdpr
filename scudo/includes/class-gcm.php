@@ -21,46 +21,25 @@ class Scudo_GCM {
     }
 
     /**
-     * Inietta il default consent state.
-     * Tutti i parametri su "denied" finché l'utente non acconsente.
+     * Stato iniziale: tutto negato, per chiunque. Lo stato concesso da chi ha già
+     * accettato lo ripristina banner.js, prima di sbloccare gli script: scritto qui
+     * finirebbe nella cache di pagina e varrebbe anche per chi non ha scelto.
      */
     public static function render_default_consent(): void {
-        $consent = Scudo_Consent::get_current_consent();
-
-        // Determina lo stato iniziale in base al consenso corrente
-        $analytics_granted   = ( $consent && ! empty( $consent['analytics'] ) ) ? 'granted' : 'denied';
-        $marketing_granted   = ( $consent && ! empty( $consent['marketing'] ) ) ? 'granted' : 'denied';
-        $preferences_granted = ( $consent && ! empty( $consent['preferences'] ) ) ? 'granted' : 'denied';
-
         ?>
 <script data-gdpr-category="necessary">
 window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}
 gtag('consent','default',{
-'ad_storage':'<?php echo esc_attr( $marketing_granted ); ?>',
-'ad_user_data':'<?php echo esc_attr( $marketing_granted ); ?>',
-'ad_personalization':'<?php echo esc_attr( $marketing_granted ); ?>',
-'analytics_storage':'<?php echo esc_attr( $analytics_granted ); ?>',
-'functionality_storage':'<?php echo esc_attr( $preferences_granted ); ?>',
-'personalization_storage':'<?php echo esc_attr( $preferences_granted ); ?>',
+'ad_storage':'denied',
+'ad_user_data':'denied',
+'ad_personalization':'denied',
+'analytics_storage':'denied',
+'functionality_storage':'denied',
+'personalization_storage':'denied',
 'security_storage':'granted',
 'wait_for_update':500
 });
 </script>
         <?php
-    }
-
-    /**
-     * Restituisce il JS per aggiornare il consenso GCM (chiamato dal banner JS).
-     */
-    public static function get_update_js(): string {
-        return "function scudoGcmUpdate(c){if(typeof gtag!=='function')return;"
-             . "gtag('consent','update',{"
-             . "'ad_storage':c.marketing?'granted':'denied',"
-             . "'ad_user_data':c.marketing?'granted':'denied',"
-             . "'ad_personalization':c.marketing?'granted':'denied',"
-             . "'analytics_storage':c.analytics?'granted':'denied',"
-             . "'functionality_storage':c.preferences?'granted':'denied',"
-             . "'personalization_storage':c.preferences?'granted':'denied'"
-             . "});}";
     }
 }
